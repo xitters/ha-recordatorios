@@ -1,0 +1,278 @@
+blueprint:
+  name: Recordatorios
+  author: xitters
+  homeassistant:
+    min_version: 2024.6.0
+  description: |-
+    **Recibí tus recordatorios de tareas de Home Assistant en el celular.**
+
+    Enviá notificaciones individuales según la hora de cada tarea o a una hora
+    fija del día. Podés completar la tarea desde la notificación y esta se
+    retirará de todos los dispositivos seleccionados.
+
+    Elegí español o inglés para el botón de completar y el mensaje predeterminado.
+    El nombre y la descripción de cada tarea se muestran tal como los escribas.
+
+    Adaptación de [To-do Chore Notifications de birdwing](https://github.com/birdwing/HA_Blueprints)
+    (licencia MIT), por xitters. Icono de portapapeles de
+    [Twemoji](https://github.com/twitter/twemoji) (CC BY 4.0).
+  domain: automation
+  source_url: https://github.com/xitters/ha-recordatorios/blob/main/recordatorios.yaml
+  input:
+    section_standard:
+      name: Opciones generales
+      description: Configurá la lista, el horario, el idioma y los dispositivos que recibirán los avisos.
+      collapsed: false
+      input:
+        input_notification_time:
+          name: Hora de notificación
+          description: Hora del día para avisar tareas sin horario o cuando se desactiva el uso de horarios individuales.
+          selector:
+            time:
+        input_use_todo_time:
+          name: Usar el horario de cada tarea
+          description: |-
+            Si está activado, las tareas con horario se comprueban periódicamente y se avisan antes de su vencimiento.
+            Las tareas sin horario se notifican a la hora fija. La frecuencia predeterminada es de 15 minutos.
+          default: false
+          selector:
+            boolean:
+        input_todo_list:
+          name: Lista de tareas
+          description: Seleccioná la lista de tareas pendientes que querés utilizar.
+          selector:
+            entity:
+              domain: todo
+        input_notify_devices:
+          name: Dispositivos móviles
+          description: Seleccioná los dispositivos con la aplicación Companion de Home Assistant que recibirán los recordatorios.
+          default: []
+          selector:
+            device:
+              integration: mobile_app
+              multiple: true
+        input_language:
+          name: Idioma de las notificaciones / Notification language
+          description: Elegí el idioma del botón y del mensaje predeterminado. Choose the language of the action button and default message.
+          default: es
+          selector:
+            select:
+              options:
+              - label: Español
+                value: es
+              - label: English
+                value: en
+    section_advanced_notification:
+      name: Opciones avanzadas de notificación
+      description: Configuración opcional para otros servicios de aviso y la frecuencia de comprobación.
+      collapsed: true
+      input:
+        input_notify_action_names:
+          name: Servicios de notificación adicionales
+          description: |-
+            Indicá los nombres de los servicios o grupos de notificación adicionales, omitiendo el prefijo notify.
+          default: []
+          selector:
+            text:
+              multiline: false
+              multiple: true
+        input_list_check_frequency:
+          name: Frecuencia de comprobación
+          description: |-
+            Cada cuántos minutos se comprueban las tareas con horario.
+            El intervalo predeterminado es de 15 minutos. Un intervalo muy corto puede aumentar la carga del sistema.
+          default: 15
+          selector:
+            number:
+              min: 1
+              max: 59
+              unit_of_measurement: min
+              mode: box
+    section_post_chore_actions:
+      name: Acciones posteriores
+      description: Acciones opcionales al completar una tarea desde la notificación.
+      collapsed: true
+      input:
+        after_completed:
+          name: Al completar la tarea
+          description: |-
+            Estas acciones se ejecutan cuando se completa una tarea desde la notificación.
+            La variable todo_item contiene el nombre de la tarea completada.
+          selector:
+            action:
+          default:
+variables:
+  use_todo_time: !input input_use_todo_time
+  notification_language: !input input_language
+  notification_button_title: "{{ 'Complete task' if notification_language == 'en' else 'Completar tarea' }}"
+  notification_default_message: "{{ 'You have a pending task.' if notification_language == 'en' else 'Tenés una tarea pendiente.' }}"
+  selected_todo_list: !input input_todo_list
+  notification_group: '{{selected_todo_list ~ '' chores''}}'
+  notify_mobile_devices: !input input_notify_devices
+  notify_action_names: !input input_notify_action_names
+  notify_action_full_names: "{# Construir la lista de servicios de notificación. #}\n{%
+    set result_namespace = namespace(items=[]) %}\n{% for mobile_device in notify_mobile_devices
+    %}\n  {% set result_namespace.items = result_namespace.items + [\"notify.mobile_app_\"
+    + slugify(device_attr(mobile_device, 'name'))] %}\n{% endfor %}\n{% for action_name
+    in notify_action_names %}\n  {% set result_namespace.items = result_namespace.items
+    + [\"notify.\" + action_name] %}\n{% endfor %}\n\n{{ result_namespace.items }}\n"
+  time_triggered: '{{strptime(now().strftime(''%Y-%m-%d %H:%M %z''), ''%Y-%m-%d %H:%M
+    %z'')}}'
+  list_check_frequency: !input input_list_check_frequency
+trigger_variables:
+  list_check_frequency: !input input_list_check_frequency
+mode: queued
+max: 10
+triggers:
+- platform: time
+  at: !input input_notification_time
+  id: Notify
+- platform: template
+  id: TimeNotify
+  value_template: '{{ now().minute % list_check_frequency == 0 }}'
+  enabled: !input input_use_todo_time
+- platform: event
+  event_type: mobile_app_notification_action
+  id: Mark
+  event_data: {}
+actions:
+- choose:
+  - conditions:
+    - condition: trigger
+      id:
+      - Notify
+      - TimeNotify
+    - condition: numeric_state
+      entity_id: !input input_todo_list
+      above: 0
+    sequence:
+    - service: todo.get_items
+      metadata: {}
+      data:
+        status: needs_action
+      target:
+        entity_id: !input input_todo_list
+      response_variable: chores
+    - alias: Recorrer todas las tareas
+      repeat:
+        for_each: '{{ chores[selected_todo_list][''items''] }}'
+        sequence:
+        - variables:
+            chore: '{{ repeat.item }}'
+            chore_has_time: '{{ repeat.item.due | length > 10 }}'
+            chore_due_datetime: '{{ repeat.item.due | default(0) | as_datetime | as_local
+              }}'
+            chore_due_date: '{{ strptime((chore_due_datetime | as_datetime).strftime(''%Y-%m-%d''),
+              ''%Y-%m-%d'') | as_local }}'
+            chore_due_time: '{{ strptime((chore_due_datetime | as_datetime).strftime(''%H:%M
+              %z''), ''%H:%M %z'') }}'
+        - if:
+          - condition: or
+            conditions:
+            - alias: Condiciones por horario de tarea
+              condition: and
+              conditions:
+              - condition: trigger
+                id:
+                - TimeNotify
+              - alias: La tarea tiene horario
+                condition: template
+                value_template: '{{ chore_has_time }}'
+              - alias: La fecha de la tarea es hoy o anterior
+                condition: template
+                value_template: '{{ chore_due_date | as_datetime <= time_triggered
+                  | as_datetime}}'
+              - alias: El horario todavía no pasó en este día
+                condition: template
+                value_template: "{{ chore_due_time | as_datetime \n    >= strptime((time_triggered
+                  | as_datetime).strftime('%H:%M %z'), '%H:%M %z')\n}}"
+              - alias: El horario está dentro del próximo intervalo
+                condition: template
+                value_template: "{{ chore_due_time | as_timestamp \n    < strptime((time_triggered
+                  | as_datetime).strftime('%H:%M %z'), '%H:%M %z') | as_timestamp
+                  \n      + (list_check_frequency * 60)\n}}"
+            - alias: Condiciones por hora fija
+              condition: and
+              conditions:
+              - condition: trigger
+                id:
+                - Notify
+              - alias: La tarea no tiene fecha o corresponde a hoy o antes
+                condition: template
+                value_template: '{{ chore_due_date | as_datetime <= time_triggered
+                  | as_datetime}}'
+              - alias: La tarea no tiene horario o se usa la hora fija
+                condition: template
+                value_template: "{{ (use_todo_time and chore_has_time == false)\n
+                  \   or (use_todo_time == false)\n}}"
+          then:
+          - alias: Enviar la notificación a cada dispositivo
+            repeat:
+              for_each: '{{ notify_action_full_names }}'
+              sequence:
+              - service: '{{ repeat.item }}'
+                data:
+                  title: '{{ chore.summary }}
+
+                    '
+                  message: "{{ chore.description | default(notification_default_message, true) }}"
+                  data:
+                    channel: '{{ state_attr(selected_todo_list, ''friendly_name'')
+                      or selected_todo_list }}'
+                    notification_icon: mdi:clipboard-check-outline
+                    icon_url: https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/1f4cb.png
+                    color: '#306B93'
+                    actions:
+                    - action: '{{ selected_todo_list ~ '' '' ~ chore.uid }}'
+                      title: "{{ notification_button_title }}"
+                    group: '{{ notification_group }}'
+                    tag: '{{ selected_todo_list ~ '' '' ~ chore.uid }}'
+                    action_data:
+                      group: '{{ notification_group }}'
+                      title: '{{ chore.summary }}'
+                      tag: '{{ selected_todo_list ~ '' '' ~ chore.uid }}'
+    alias: Enviar recordatorios pendientes
+  - conditions:
+    - condition: trigger
+      id:
+      - Mark
+    - condition: template
+      value_template: '{{ (trigger.event.data.action | default('''')).startswith(selected_todo_list
+        ~ '' '') }}'
+    sequence:
+    - variables:
+        notification_tag: '{{ trigger.event.data.action }}'
+        todo_uid: '{{ notification_tag[(selected_todo_list | length + 1):] }}'
+    - service: todo.get_items
+      data:
+        status: needs_action
+      target:
+        entity_id: !input input_todo_list
+      response_variable: chores
+    - variables:
+        matching_chores: '{{ chores[selected_todo_list][''items''] | selectattr(''uid'',
+          ''eq'', todo_uid) | list }}'
+    - condition: template
+      value_template: '{{ matching_chores | length == 1 }}'
+    - variables:
+        todo_item: '{{ matching_chores[0].summary }}'
+    - service: todo.update_item
+      data:
+        item: '{{ todo_uid }}'
+        status: completed
+      target:
+        entity_id: !input input_todo_list
+    - alias: Retirar la notificación de todos los dispositivos
+      repeat:
+        for_each: '{{ notify_action_full_names }}'
+        sequence:
+        - service: '{{ repeat.item }}'
+          data:
+            message: clear_notification
+            data:
+              tag: '{{ notification_tag }}'
+    - choose: []
+      default: !input after_completed
+    alias: Completar tarea desde la notificación
+conditions: []
+

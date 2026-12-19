@@ -1,36 +1,34 @@
-# 🌐 This my Home Assistant Blueprint Library
+# Recordatorios · Home Assistant
 
-Script Blueprints can be found in the [Scripts](https://github.com/birdwing/HA_Blueprints/scripts) folder and Automation Blueprints can be found in the [Automations](https://github.com/birdwing/HA_Blueprints/automations) folder.
-Each Blueprint has it's own folder. Inside that folder is a file with the .yaml suffix with all the code that can be imported into Home Assistant.
-Some of the more compliated Blueprints will also have a file README.md file to help with set-up and usage of the blueprint.
-Always check The README.md file if it exists because it will contain important information and if you want a successful install, you should read it.
+Blueprint para recibir avisos de las listas de tareas pendientes de Home Assistant y completarlas desde una notificación.
 
-## ⚙ Want to request a new feature request or found a BUG?
+[![Importar en Home Assistant](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fxitters%2Fha-recordatorios%2Fblob%2Fmain%2Frecordatorios.yaml)
 
-[Open an issue on GitHub](https://github.com/birdwing/HA_Blueprints/issues/new/choose).
+## Características
 
-## ☕ Tips are always welcome, but never required 😉
+- Avisos individuales con el nombre de la tarea y la descripción original, sin añadir un horario al texto.
+- Horarios individuales o una hora fija diaria para las tareas sin horario.
+- Selección del idioma de las notificaciones: español (predeterminado) o inglés.
+- Botón **Completar tarea** que identifica la tarea por su UID y retira el aviso de los dispositivos seleccionados.
+- Canal de Android propio para cada lista, icono de portapapeles y acciones opcionales al completar una tarea.
 
-PayPal one-off donation link: https://www.paypal.me/aronwithana
-  
-  
-# 📃 The Big List 📃
+## Configuración
 
-Here is a list of each of my blueprints, a quick description, an import link for import to Home Assistant, and jump links to the files in my GIT Repo...
+1. Importá [recordatorios.yaml](recordatorios.yaml) en Home Assistant.
+2. Creá una automatización con el blueprint **Recordatorios**.
+3. Seleccioná una lista de tareas, los dispositivos Companion y la hora de notificación.
+4. Elegí **Español** o **English** en el selector de idioma. Activá el horario individual si querés utilizar la fecha y hora de cada tarea.
+5. En Android, podés personalizar el sonido en la categoría de notificación que lleva el nombre de tu lista.
 
-## 🔃 Automations
+Requiere Home Assistant 2024.6 o posterior. Con horarios individuales, la frecuencia de comprobación predeterminada es de 15 minutos.
 
-### 🔔 To-do List Chore Notifications
+## English
 
-This is an automation Blueprint that generates actionable notifications from a Home Assistant To-do list.
-**Actions will still work even after Home Assistant is restarted!**
-These actionable notifications are sent every day either all at once at the time you specify or 1 notification fore each to-do item at the time the item is due. Notifications are sent to the devices that you select.
-It will generate 1 notification for each passed due item, with the ability to mark the item as completed right from the notification.
-Once an item is marked completed the notification is cleared from *all devices* that it was sent to. That way everyone knows it was done.
-There is also an optional *When chore is completed* actions section. This allows you to define actions to run when any chore is marked complete (from the notification). There is also a variable called "todo_item" which holds the name of the completed action. Using this variable along with conditions it is possible to run different actions based on the name of the completed chore.
+Import `recordatorios.yaml`, create an automation from the **Recordatorios** blueprint, and select your to-do list, Companion devices and notification time. Choose **English** in **Idioma de las notificaciones / Notification language** to get the **Complete task** button and the English fallback message. Your task names and descriptions are preserved as written. The configuration labels are in Spanish.
 
-[![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fbirdwing%2FHA_Blueprints%2Fblob%2Fmain%2Fautomations%2Fto-do_chore_notifications%2Fto-do_chore_notifications.yaml)
+## Créditos / Credits
 
-#### 📂 Files
-* [to-do_chore_notifications.yaml](automations/to-do_chore_notifications/to-do_chore_notifications.yaml)
-* [README.md](automations/to-do_chore_notifications#readme)
+Adaptación mantenida por [xitters](https://github.com/xitters), basada en [To-do Chore Notifications de birdwing](https://github.com/birdwing/HA_Blueprints). El código conserva la [licencia MIT](LICENSE).
+
+Icono de portapapeles: [Twemoji](https://github.com/twitter/twemoji), gráficos bajo [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
